@@ -60,9 +60,8 @@ func TestExecInContainer_NonZeroExitCode(t *testing.T) {
 
 	response := setUpTestContainer(t, dockerCli)
 
-	err = execInContainer(t.Context(), dockerCli, response.ID, []string{"sh", "-c", "exit 1"})
-	require.Error(t, err)
-	require.ErrorContains(t, err, "command failed (1)")
+	err = execInContainer(t.Context(), dockerCli, response.ID, []string{"sh", "-c", "echo boom >&2; exit 1"})
+	require.EqualError(t, err, "command failed (1): boom\n")
 }
 
 func TestHealthyWithCmd_Success(t *testing.T) {

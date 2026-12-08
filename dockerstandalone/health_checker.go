@@ -1,15 +1,16 @@
 package dockerstandalone
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"runtime"
 	"strings"
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
+	"github.com/docker/docker/pkg/stdcopy"
 )
 
 var (
@@ -86,9 +87,9 @@ func execInContainer(ctx context.Context, cli *client.Client, containerID string
 	}
 	defer resp.Close()
 
-	// Read all the output so it blocks until the exec completes
-	output, err := io.ReadAll(resp.Reader)
-	if err != nil {
+	// Read all the output so it blocks until the exec completes. The stream is multiplexed, so strip its frame headers.
+	var output bytes.Buffer
+	if _, err := stdcopy.StdCopy(&output, &output, resp.Reader); err != nil {
 		return fmt.Errorf("reading exec output failed: %w", err)
 	}
 
@@ -98,7 +99,7 @@ func execInContainer(ctx context.Context, cli *client.Client, containerID string
 	}
 
 	if inspect.ExitCode != 0 {
-		return fmt.Errorf("command failed (%d): %s", inspect.ExitCode, string(output))
+		return fmt.Errorf("command failed (%d): %s", inspect.ExitCode, output.String())
 	}
 
 	return nil
