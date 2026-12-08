@@ -19,7 +19,11 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-var errUpdateFailure = errors.New("update failure")
+var (
+	errUpdateFailure     = errors.New("update failure")
+	errUnhealthy         = errors.New("the new container didn't become healthy")
+	errHealthCheckFailed = errors.New("the new container failed its health check")
+)
 
 type UpdateOptions struct {
 	Agent               bool
@@ -42,7 +46,7 @@ func Update(ctx context.Context, dockerCli *client.Client, oldContainerId string
 			Str("containerId", oldContainerId).
 			Msg("Unable to inspect container")
 
-		return errUpdateFailure
+		return fmt.Errorf("%w: unable to inspect the current container: %w", errUpdateFailure, err)
 	}
 
 	log.Debug().
@@ -54,7 +58,7 @@ func Update(ctx context.Context, dockerCli *client.Client, oldContainerId string
 	if err != nil {
 		log.Err(err).Msg("Unable to pull image")
 
-		return errUpdateFailure
+		return fmt.Errorf("%w: unable to pull image %s: %w", errUpdateFailure, imageName, err)
 	}
 
 	if oldContainer.Config.Image == imageName && imageUpToDate {
@@ -75,7 +79,7 @@ func Update(ctx context.Context, dockerCli *client.Client, oldContainerId string
 	if err != nil {
 		log.Err(err).Msg("Unable to create container")
 
-		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, false)
+		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, false, fmt.Errorf("unable to create the new container: %w", err))
 	}
 
 	log.Info().
@@ -86,7 +90,7 @@ func Update(ctx context.Context, dockerCli *client.Client, oldContainerId string
 	if err := dockerCli.ContainerStop(ctx, oldContainer.ID, container.StopOptions{}); err != nil {
 		log.Err(err).Msg("Unable to stop container")
 
-		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, false)
+		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, false, fmt.Errorf("unable to stop the current container: %w", err))
 	}
 
 	log.Info().
@@ -101,17 +105,17 @@ func Update(ctx context.Context, dockerCli *client.Client, oldContainerId string
 	if err := dockerCli.ContainerStart(ctx, newContainerID, container.StartOptions{}); err != nil {
 		log.Err(err).Msg("Unable to start container")
 
-		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB)
+		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB, fmt.Errorf("unable to start the new container: %w", err))
 	}
 
 	healthy, err := monitorHealth(ctx, dockerCli, newContainerID)
 	if err != nil {
 		log.Err(err).Msg("Unable to monitor container health")
-		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB)
+		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB, fmt.Errorf("unable to check the new container's health: %w", err))
 	}
 
 	if !healthy {
-		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB)
+		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB, errUnhealthy)
 	}
 
 	switch {
@@ -129,10 +133,10 @@ func Update(ctx context.Context, dockerCli *client.Client, oldContainerId string
 			Bool("Agent", options.Agent).
 			Msg("Unable to monitor extended container health")
 
-		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB)
+		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB, fmt.Errorf("unable to run the new container's health check: %w", err))
 	}
 	if !healthy {
-		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB)
+		return cleanupContainerAndError(ctx, dockerCli, oldContainerId, newContainerID, rollbackDB, errHealthCheckFailed)
 	}
 
 	log.Info().Msg("New container is healthy. The old  will be removed.")
@@ -155,7 +159,8 @@ func Update(ctx context.Context, dockerCli *client.Client, oldContainerId string
 	return nil
 }
 
-func cleanupContainerAndError(ctx context.Context, dockerCli client.APIClient, oldContainerId, newContainerID string, rollbackDB bool) error {
+// cleanupContainerAndError removes the new container, restarts the old one and returns the update failure with its cause
+func cleanupContainerAndError(ctx context.Context, dockerCli client.APIClient, oldContainerId, newContainerID string, rollbackDB bool, cause error) error {
 	log.Info().Msg("An error occurred during the update process - removing newly created container")
 
 	printLogsToStdout(ctx, dockerCli, newContainerID)
@@ -179,7 +184,7 @@ func cleanupContainerAndError(ctx context.Context, dockerCli client.APIClient, o
 
 	log.Info().Msg("Successfully restarted old container and cleaned up temporary container")
 
-	return errUpdateFailure
+	return fmt.Errorf("%w: %w; the previous container was restarted", errUpdateFailure, cause)
 }
 
 func buildContainerName(containerName string) string {
@@ -206,7 +211,7 @@ func pullImage(ctx context.Context, dockerCli *client.Client, imageName string) 
 	if err != nil {
 		log.Err(err).Str("image", imageName).Msg("Unable to pull image")
 
-		return false, errUpdateFailure
+		return false, err
 	}
 	defer logs.CloseAndLogErr(reader)
 

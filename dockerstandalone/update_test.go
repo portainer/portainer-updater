@@ -20,6 +20,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// errTestCause stands for the reason an update step failed
+var errTestCause = errors.New("unable to start the new container")
+
 type mockDockerClient struct {
 	client.APIClient
 	t                            *testing.T
@@ -201,9 +204,10 @@ func TestCleanupContainerAndError(t *testing.T) {
 			"Successfully restarted old container and cleaned up temporary container",
 		)
 
-		err := cleanupContainerAndError(t.Context(), mockClient, mockClient.expectedOldContainerID, mockClient.expectedContainerID, false)
+		err := cleanupContainerAndError(t.Context(), mockClient, mockClient.expectedOldContainerID, mockClient.expectedContainerID, false, errTestCause)
 
 		require.ErrorIs(t, err, errUpdateFailure)
+		require.ErrorIs(t, err, errTestCause, "the failure must carry its cause")
 		assertLogs()
 	})
 	t.Run("successful cleanup with successful db rollback", func(t *testing.T) {
@@ -235,7 +239,7 @@ func TestCleanupContainerAndError(t *testing.T) {
 				containerWaitRespChannel:    containerWaitRespCh,
 			}
 
-			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true)
+			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true, errTestCause)
 			synctest.Wait()
 			require.ErrorIs(t, err, errUpdateFailure)
 
@@ -274,7 +278,7 @@ func TestCleanupContainerAndError(t *testing.T) {
 				expectedContainerRemoveErr:  errors.New("test error"),
 			}
 
-			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true)
+			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true, errTestCause)
 			synctest.Wait()
 			require.ErrorIs(t, err, errUpdateFailure)
 
@@ -312,7 +316,7 @@ func TestCleanupContainerAndError(t *testing.T) {
 				containerWaitRespChannel:    containerWaitRespCh,
 			}
 
-			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true)
+			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true, errTestCause)
 			synctest.Wait()
 			require.ErrorIs(t, err, errUpdateFailure)
 
@@ -351,7 +355,7 @@ func TestCleanupContainerAndError(t *testing.T) {
 				containerWaitRespChannel:    make(chan container.WaitResponse),
 			}
 
-			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true)
+			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true, errTestCause)
 			synctest.Wait()
 			require.ErrorIs(t, err, errUpdateFailure)
 
@@ -382,7 +386,7 @@ func TestCleanupContainerAndError(t *testing.T) {
 				containerWaitRespChannel:    make(chan container.WaitResponse), // never sending anything to simulate timeout
 			}
 
-			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true)
+			err := cleanupContainerAndError(t.Context(), customMockClient, customMockClient.expectedOldContainerID, customMockClient.expectedContainerID, true, errTestCause)
 			synctest.Wait()
 			require.ErrorIs(t, err, errUpdateFailure)
 
@@ -401,7 +405,7 @@ func TestCleanupContainerAndError(t *testing.T) {
 			"Successfully restarted old container and cleaned up temporary container",
 		)
 
-		err := cleanupContainerAndError(t.Context(), mockClient, mockClient.expectedOldContainerID, mockClient.expectedContainerID, false)
+		err := cleanupContainerAndError(t.Context(), mockClient, mockClient.expectedOldContainerID, mockClient.expectedContainerID, false, errTestCause)
 
 		require.ErrorIs(t, err, errUpdateFailure)
 		assertLogs()
@@ -418,7 +422,7 @@ func TestCleanupContainerAndError(t *testing.T) {
 			"Successfully restarted old container and cleaned up temporary container",
 		)
 
-		err := cleanupContainerAndError(t.Context(), mockClient, mockClient.expectedOldContainerID, mockClient.expectedContainerID, false)
+		err := cleanupContainerAndError(t.Context(), mockClient, mockClient.expectedOldContainerID, mockClient.expectedContainerID, false, errTestCause)
 
 		require.ErrorIs(t, err, errUpdateFailure)
 		assertLogs()
@@ -435,7 +439,7 @@ func TestCleanupContainerAndError(t *testing.T) {
 			"Successfully restarted old container and cleaned up temporary container",
 		)
 
-		err := cleanupContainerAndError(t.Context(), mockClient, mockClient.expectedOldContainerID, mockClient.expectedContainerID, false)
+		err := cleanupContainerAndError(t.Context(), mockClient, mockClient.expectedOldContainerID, mockClient.expectedContainerID, false, errTestCause)
 
 		require.ErrorIs(t, err, errUpdateFailure)
 		assertLogs()
