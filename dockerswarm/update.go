@@ -42,7 +42,7 @@ func Update(ctx context.Context, dockerCli client.APIClient, imageName string, s
 		log.Err(err).
 			Msg("Unable to pull image")
 
-		return errUpdateFailure
+		return fmt.Errorf("%w: unable to pull image %s: %w", errUpdateFailure, imageName, err)
 	}
 
 	if service.Spec.TaskTemplate.ContainerSpec.Image == imageName && imageUpToDate {
@@ -148,7 +148,7 @@ func Update(ctx context.Context, dockerCli client.APIClient, imageName string, s
 		log.Err(err).
 			Str("serviceId", service.ID).
 			Msg("Unable to wait for service update to complete")
-		return errUpdateFailure
+		return fmt.Errorf("%w: the agent service update didn't complete: %w", errUpdateFailure, err)
 	}
 
 	log.Info().
@@ -179,7 +179,7 @@ func pullImage(ctx context.Context, dockerCli client.APIClient, imageName string
 			Str("image", imageName).
 			Msg("Unable to pull image")
 
-		return false, errUpdateFailure
+		return false, err
 	}
 	defer logs.CloseAndLogErr(reader)
 

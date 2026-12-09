@@ -196,11 +196,12 @@ func TestPullImage(t *testing.T) {
 func TestPullImageFail(t *testing.T) {
 	t.Parallel()
 	dockerClient := &mockDockerClient{}
-	withPullImage(dockerClient, errors.New("error pulling image"), false)
+	pullErr := errors.New("error pulling image")
+	withPullImage(dockerClient, pullErr, false)
 
 	ok, err := pullImage(t.Context(), dockerClient, "image-name")
 
-	require.ErrorIs(t, err, errUpdateFailure)
+	require.ErrorIs(t, err, pullErr, "the pull error must reach the update failure")
 	require.False(t, ok)
 }
 
